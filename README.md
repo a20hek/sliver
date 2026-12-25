@@ -1,10 +1,17 @@
 # Sliver
 
-How much of the day, week, month or year is gone, in the Mac menu bar. Your own goals too.
+See how much of your day, week, month, or year has gone by, right in the Mac menu bar.
 
-- Click a row to show it in the menu bar. The blue bar is the one showing.
-- New Goal… adds a number to reach or a date to be ready by. Point at a number goal and press + to count up. Right-click a goal to edit or delete it.
+<img src=".github/screenshot.png" width="752" alt="Sliver’s menu with the time left this week, month, and year, next to the window for a new goal">
 
-Needs macOS 27. `make install` builds it, copies it to Applications and opens it. `make test` runs the tests.
+Super fast, minimal, and well designed. Pick what stays in view, and add your own goals, like reading 20 books or a trip to Tokyo.
 
-`Sources/Sliver/Models/TimeSpan.swift` works out the numbers and the next moment they change, and the app sleeps until then. It's plain AppKit on purpose: SwiftUI and SF Symbols are what make small menu bar apps big.
+## Install
+
+You’ll need macOS 27.
+
+```sh
+git clone https://github.com/a20hek/sliver
+cd sliver
+make install
+```
