@@ -9,6 +9,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     let menu = NSMenu()
+    private(set) var hasOpened = false
     private let onChange: () -> Void
     private let onEdit: (Goal?) -> Void
 
@@ -25,7 +26,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         switch Submenu(rawValue: menu.title) {
-        case nil: fillMenu()
+        case nil:
+            hasOpened = true
+            fillMenu()
         case .options: fillOptions(menu)
         case .dayStarts: fillHours(menu, 0..<Settings.hours.upperBound, #selector(setStart), Settings.hours.lowerBound)
         case .dayEnds: fillHours(menu, Settings.hours.lowerBound + 1..<25, #selector(setEnd), Settings.hours.upperBound)

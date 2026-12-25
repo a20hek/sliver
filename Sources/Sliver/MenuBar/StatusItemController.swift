@@ -16,7 +16,22 @@ final class StatusItemController: NSObject {
                      NSLocale.currentLocaleDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
         }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(startFresh),
+                                                          name: NSWorkspace.screensDidSleepNotification, object: nil)
         refresh()
+    }
+
+    /// Opening the menu loads parts of macOS that stay in memory until an app quits. So once the
+    /// screen is off, and nobody can see it, a new Sliver takes over from one that's been used.
+    @objc private func startFresh() {
+        guard menu?.hasOpened == true, editor == nil else { return }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        configuration.activates = false
+        NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { new, _ in
+            guard new != nil else { return }
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
     }
 
     // MARK: Menu bar
