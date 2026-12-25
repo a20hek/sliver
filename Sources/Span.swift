@@ -1,7 +1,7 @@
 import Foundation
 
-/// A stretch of time that fills up: today, this week, or the run-up to a date you added.
-struct Span {
+/// A stretch of time: today, this week, or the run-up to a date.
+struct Span: Meter {
     let id: String
     let name: String
     let start: Date
@@ -12,9 +12,6 @@ struct Span {
     func fraction(at now: Date) -> Double {
         min(max(now.timeIntervalSince(start) / end.timeIntervalSince(start), 0), 1)
     }
-
-    /// Rounded down, so 100% only ever means it's over.
-    func percent(at now: Date) -> Int { Int(fraction(at: now) * 100) }
 
     /// The largest whole unit left: "6d", then "9h", then "47m".
     func left(at now: Date, _ calendar: Calendar) -> String {
@@ -27,7 +24,6 @@ struct Span {
         }
     }
 
-    /// The next moment anything drawn for this span looks different. Nothing needs to run before it.
     func nextChange(after now: Date, pixels: Int, _ calendar: Calendar) -> Date {
         if now < start { return start }
         guard now < end else { return resets }

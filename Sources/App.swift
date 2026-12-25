@@ -22,13 +22,14 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// Draws the menu bar, then sleeps until the moment it would look different.
     @objc private func refresh() {
         let now = Date()
-        let spans = Settings.spans(at: now)
-        let span = spans.first { $0.id == Settings.pinned } ?? spans[3]
-        let text = Settings.showsTimeLeft ? span.left(at: now, .current) : "\(span.percent(at: now))%"
-        item.button?.image = Glyph.image(Settings.look, text: text, fraction: span.fraction(at: now))
-        item.button?.setAccessibilityLabel("\(span.name), \(text)")
+        let spans = Span.calendarSpans(at: now, hours: Settings.hours, .current)
+        let all: [Meter] = spans + Settings.goals
+        let meter = all.first { $0.id == Settings.pinned } ?? spans[3]
+        let text = Settings.showsWhatsLeft ? meter.left(at: now, .current) : "\(meter.percent(at: now))%"
+        item.button?.image = Glyph.image(Settings.look, text: text, fraction: meter.fraction(at: now))
+        item.button?.setAccessibilityLabel("\(meter.name), \(text)")
 
-        let next = span.nextChange(after: now, pixels: Int(Glyph.barWidth) * 2, .current)
+        let next = meter.nextChange(after: now, pixels: Int(Glyph.barWidth) * 2, .current)
         let wait = min(max(next.timeIntervalSince(now), 0) + 0.5, 86_400)
         timer?.cancel()
         timer = DispatchSource.makeTimerSource(queue: .main)
@@ -42,12 +43,24 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         let now = Date()
         menu.removeAllItems()
-        for span in Settings.spans(at: now) {
-            add(span.name, #selector(pin), to: menu, value: span.id)
-                .view = RowView(span, at: now, pinned: span.id == Settings.pinned)
+        for span in Span.calendarSpans(at: now, hours: Settings.hours, .current) { addRow(span, at: now) }
+        let goals = Settings.goals
+        if !goals.isEmpty { menu.addItem(.separator()) }
+        for goal in goals {
+            let row = addRow(goal, at: now)
+            if case .number = goal.aim { row.onAdd = { [weak self] in self?.addOne(to: goal.id) } }
+            row.onEdit = { [weak self] in self?.closeThenEdit(goal.id) }
         }
         menu.addItem(.separator())
+        add("New Goal…", #selector(newGoal), to: menu)
         submenu("Options", in: menu, options())
+    }
+
+    @discardableResult
+    private func addRow(_ meter: Meter, at now: Date) -> RowView {
+        let row = RowView(meter, at: now, pinned: meter.id == Settings.pinned)
+        add(meter.name, #selector(pin), to: menu, value: meter.id).view = row
+        return row
     }
 
     func menu(_ menu: NSMenu, willHighlight item: NSMenuItem?) {
@@ -70,7 +83,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for look in Look.allCases {
             add(look.rawValue, #selector(setLook), to: options, value: look.rawValue, on: look == Settings.look)
         }
-        add("Show Time Left", #selector(toggleTimeLeft), to: options, on: Settings.showsTimeLeft)
+        add("Show What’s Left", #selector(toggleWhatsLeft), to: options, on: Settings.showsWhatsLeft)
             .isEnabled = Settings.look != .bar
 
         options.addItem(.separator())
@@ -78,12 +91,11 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         submenu("Day Starts", in: options, hourMenu(0..<hours.upperBound, #selector(setStart), hours.lowerBound))
         submenu("Day Ends", in: options, hourMenu(hours.lowerBound + 1..<25, #selector(setEnd), hours.upperBound))
 
-        options.addItem(.separator())
-        add("Add Date…", #selector(addDate), to: options)
-        if !Settings.dates.isEmpty {
-            let remove = NSMenu()
-            for date in Settings.dates { add(date.name, #selector(removeDate), to: remove, value: date.id) }
-            submenu("Remove Date", in: options, remove)
+        let goals = Settings.goals
+        if !goals.isEmpty {
+            let edit = NSMenu()
+            for goal in goals { add(goal.name, #selector(editGoal), to: edit, value: goal.id) }
+            submenu("Edit Goal", in: options, edit)
         }
 
         options.addItem(.separator())
@@ -133,8 +145,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refresh()
     }
 
-    @objc private func toggleTimeLeft() {
-        Settings.showsTimeLeft.toggle()
+    @objc private func toggleWhatsLeft() {
+        Settings.showsWhatsLeft.toggle()
         refresh()
     }
 
@@ -160,39 +172,64 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    @objc private func addDate() {
-        let calendar = Calendar.current
-        let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))!
+    // MARK: Goals
 
-        let name = NSTextField(frame: NSRect(x: 0, y: 34, width: 230, height: 24))
-        name.placeholderString = "Name"
-        let picker = NSDatePicker(frame: NSRect(x: 0, y: 0, width: 230, height: 24))
-        picker.datePickerElements = .yearMonthDay
-        picker.minDate = tomorrow
-        picker.dateValue = calendar.date(byAdding: .month, value: 1, to: tomorrow)!
-        let fields = NSView(frame: NSRect(x: 0, y: 0, width: 230, height: 58))
-        fields.subviews = [name, picker]
+    @objc private func newGoal() { edit(nil) }
 
-        let alert = NSAlert()
-        alert.messageText = "Add Date"
-        alert.accessoryView = fields
-        alert.addButton(withTitle: "Add")
-        alert.addButton(withTitle: "Cancel")
-        alert.window.initialFirstResponder = name
-        NSApp.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-
-        let end = calendar.startOfDay(for: picker.dateValue)
-        let typed = name.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        let title = typed.isEmpty ? end.formatted(.dateTime.day().month(.abbreviated)) : typed
-        Settings.dates.append(Span(id: UUID().uuidString, name: title, start: Date(), end: end,
-                                   resets: .distantFuture))
+    @objc private func editGoal(_ sender: NSMenuItem) {
+        edit(Settings.goals.first { $0.id == sender.representedObject as? String })
     }
 
-    @objc private func removeDate(_ sender: NSMenuItem) {
-        guard let id = sender.representedObject as? String else { return }
-        Settings.dates.removeAll { $0.id == id }
-        if Settings.pinned == id { Settings.pinned = "year" }
+    private func closeThenEdit(_ id: String) {
+        menu.cancelTracking()
+        // Not the main queue: it stands still for as long as a window opened from it is up.
+        RunLoop.main.perform { [weak self] in self?.edit(Settings.goals.first { $0.id == id }) }
+    }
+
+    /// One at a time suits "13 books left". For bigger numbers, + opens the goal to type the new one.
+    private func addOne(to id: String) -> Goal? {
+        guard let index = Settings.goals.firstIndex(where: { $0.id == id }),
+              case let .number(done, target) = Settings.goals[index].aim else { return nil }
+        guard target <= 100 else {
+            closeThenEdit(id)
+            return nil
+        }
+        Settings.goals[index].aim = .number(done: min(done + 1, target), of: target)
         refresh()
+        return Settings.goals[index]
+    }
+
+    private func edit(_ goal: Goal?) {
+        NSApp.activate()
+        guard NSApp.modalWindow == nil else { return }
+        if NSApp.mainMenu == nil { NSApp.mainMenu = Self.editMenu() }
+        let outcome = GoalEditor(goal).run()
+        NSApp.hide(nil) // Hands the keyboard back to the app you were in.
+        switch outcome {
+        case .cancel: return
+        case let .save(saved):
+            if let index = Settings.goals.firstIndex(where: { $0.id == saved.id }) {
+                Settings.goals[index] = saved
+            } else {
+                Settings.goals.append(saved)
+            }
+        case .delete:
+            Settings.goals.removeAll { $0.id == goal?.id }
+            if Settings.pinned == goal?.id { Settings.pinned = "year" }
+        }
+        refresh()
+    }
+
+    /// Never seen, but without it ⌘V and friends do nothing in the goal window.
+    private static func editMenu() -> NSMenu {
+        let edit = NSMenu()
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a")
+        let main = NSMenu()
+        main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
+        return main
     }
 }

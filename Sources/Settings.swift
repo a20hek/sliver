@@ -2,7 +2,7 @@ import Foundation
 
 /// How the menu bar shows the pinned span.
 enum Look: String, CaseIterable {
-    case both = "Bar and Number"
+    case both = "Number and Bar"
     case bar = "Bar"
     case number = "Number"
 }
@@ -21,9 +21,9 @@ enum Settings {
         set { store.set(newValue.rawValue, forKey: "look") }
     }
 
-    static var showsTimeLeft: Bool {
-        get { store.bool(forKey: "showsTimeLeft") }
-        set { store.set(newValue, forKey: "showsTimeLeft") }
+    static var showsWhatsLeft: Bool {
+        get { store.bool(forKey: "showsWhatsLeft") }
+        set { store.set(newValue, forKey: "showsWhatsLeft") }
     }
 
     static var hours: Range<Int> {
@@ -35,23 +35,8 @@ enum Settings {
         set { store.set([newValue.lowerBound, newValue.upperBound], forKey: "hours") }
     }
 
-    /// Dates you added. Each one fills from the moment you added it.
-    static var dates: [Span] {
-        get {
-            (store.array(forKey: "dates") as? [[String: Any]] ?? []).compactMap { saved in
-                guard let id = saved["id"] as? String, let name = saved["name"] as? String,
-                      let start = saved["start"] as? Date, let end = saved["end"] as? Date,
-                      start < end else { return nil }
-                return Span(id: id, name: name, start: start, end: end, resets: .distantFuture)
-            }
-        }
-        set {
-            store.set(newValue.map { ["id": $0.id, "name": $0.name, "start": $0.start, "end": $0.end] },
-                      forKey: "dates")
-        }
-    }
-
-    static func spans(at now: Date) -> [Span] {
-        Span.calendarSpans(at: now, hours: hours, .current) + dates
+    static var goals: [Goal] {
+        get { store.data(forKey: "goals").flatMap { try? JSONDecoder().decode([Goal].self, from: $0) } ?? [] }
+        set { store.set(try? JSONEncoder().encode(newValue), forKey: "goals") }
     }
 }

@@ -49,7 +49,7 @@ for (time, percent, left) in [("08:00", 0, "9h"), ("13:30", 50, "4h"), ("20:00",
     expect(day.left(at: moment, india), left, "9 to 6 left at \(time)")
 }
 let evening = at("2026-12-25 20:00:00", india)
-expect(spans(evening, india, 9..<18)[0].nextChange(after: evening, pixels: 40, india),
+expect(spans(evening, india, 9..<18)[0].nextChange(after: evening, pixels: 58, india),
        at("2026-12-26 00:00:00", india), "after hours, wakes at midnight")
 
 // A clock change must not lose a day.
@@ -58,18 +58,35 @@ let beforeSpring = at("2026-03-05 00:00:00", york)
 let trip = Span(id: "x", name: "Trip", start: beforeSpring, end: at("2026-03-10 00:00:00", york), resets: .distantFuture)
 expect(trip.left(at: beforeSpring, york), "5d", "days across a clock change")
 
+// Goals.
+func number(_ done: Double, _ target: Double) -> Goal { Goal(id: "g", name: "Books", aim: .number(done: done, of: target)) }
+for (goal, percent, left) in [
+    (number(0, 20), 0, "20"), (number(7, 20), 35, "13"), (number(20, 20), 100, "Done"), (number(25, 20), 100, "Done"),
+    (number(29, 100), 29, "71"), (number(9.9, 10), 99, "0.1"), (number(0, 2.5), 0, "2.5"),
+    (number(2_500, 10_000), 25, "7,500"), (number(0, 12_999), 0, "12.9K"), (number(1, 1_000_000), 0, "999K"),
+    (number(0, 3_000_000), 0, "3M"),
+] {
+    expect(goal.percent(at: christmas), percent, "percent of \(goal.aim)")
+    expect(goal.left(at: christmas, india), left, "left of \(goal.aim)")
+}
+let race = Goal(id: "r", name: "Race", aim: .date(from: at("2026-12-15 00:00:00", india), to: at("2027-01-04 00:00:00", india)))
+expect(race.percent(at: at("2026-12-25 00:00:00", india)), 50, "halfway to a date")
+expect(race.left(at: at("2026-12-25 00:00:00", india), india), "10d", "days to a date")
+let saved = [number(7, 20), race]
+expect(try! JSONDecoder().decode([Goal].self, from: JSONEncoder().encode(saved)), saved, "goals survive saving")
+
 // Sleeping until nextChange never misses a change, and never spins.
 func looks(_ span: Span, _ now: Date, _ calendar: Calendar) -> [String] {
-    ["\(span.percent(at: now))", "\(Int(span.fraction(at: now) * 40))", span.left(at: now, calendar)]
+    ["\(span.percent(at: now))", "\(Int(span.fraction(at: now) * 58))", span.left(at: now, calendar)]
 }
 // At most one redraw per percent, per pixel, per day, and per hour and minute of the last day.
 for (index, days) in [(0, 0), (1, 7), (2, 31), (3, 365)] {
-    let limit = 100 + 40 + days + 24 + 60
+    let limit = 100 + 58 + days + 24 + 60
     var moment = at("2026-01-01 00:00:00", india), wakes = 0
     let end = spans(moment, india)[index].end
     while moment < end {
         let span = spans(moment, india)[index]
-        let next = span.nextChange(after: moment, pixels: 40, india)
+        let next = span.nextChange(after: moment, pixels: 58, india)
         let justBefore = moment.addingTimeInterval(next.timeIntervalSince(moment) - 0.01)
         if justBefore > moment { expect(looks(span, justBefore, india), looks(span, moment, india), "\(span.id) missed a change before \(next)") }
         moment = next.addingTimeInterval(0.5)
