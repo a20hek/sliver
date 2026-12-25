@@ -21,22 +21,22 @@ extension Goal: Meter {
         }
     }
 
-    func left(at now: Date, _ calendar: Calendar) -> String {
+    func remaining(at now: Date, in calendar: Calendar) -> String {
         switch aim {
         case let .number(done, target): return done < target ? Self.short(target - done) : "Done"
-        case let .date(from, to): return span(from, to).left(at: now, calendar)
+        case let .date(from, to): return span(from, to).remaining(at: now, in: calendar)
         }
     }
 
-    func nextChange(after now: Date, pixels: Int, _ calendar: Calendar) -> Date {
+    func nextChange(after now: Date, pixels: Int, in calendar: Calendar) -> Date {
         switch aim {
         case .number: return .distantFuture
-        case let .date(from, to): return span(from, to).nextChange(after: now, pixels: pixels, calendar)
+        case let .date(from, to): return span(from, to).nextChange(after: now, pixels: pixels, in: calendar)
         }
     }
 
-    private func span(_ from: Date, _ to: Date) -> Span {
-        Span(id: id, name: name, start: from, end: to, resets: .distantFuture)
+    private func span(_ from: Date, _ to: Date) -> TimeSpan {
+        TimeSpan(id: id, name: name, start: from, end: to, resets: .distantFuture)
     }
 
     /// Short enough for a row: "2.5", "7,500", "12.5K", "3M".

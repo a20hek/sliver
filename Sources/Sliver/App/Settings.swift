@@ -1,31 +1,33 @@
 import Foundation
 
-/// How the menu bar shows the pinned span.
-enum Look: String, CaseIterable {
-    case both = "Number and Bar"
+/// How the menu bar shows the pinned meter.
+enum MenuBarStyle: String, CaseIterable {
+    case numberAndBar = "Number and Bar"
     case bar = "Bar"
     case number = "Number"
 }
 
 /// Everything Sliver remembers.
 enum Settings {
-    private static let store = UserDefaults.standard
+    private static var store: UserDefaults { .standard }
 
+    /// The id of the meter in the menu bar.
     static var pinned: String {
-        get { store.string(forKey: "pinned") ?? "year" }
+        get { store.string(forKey: "pinned") ?? TimeSpan.Unit.year.rawValue }
         set { store.set(newValue, forKey: "pinned") }
     }
 
-    static var look: Look {
-        get { store.string(forKey: "look").flatMap(Look.init) ?? .both }
+    static var style: MenuBarStyle {
+        get { store.string(forKey: "look").flatMap(MenuBarStyle.init) ?? .numberAndBar }
         set { store.set(newValue.rawValue, forKey: "look") }
     }
 
-    static var showsWhatsLeft: Bool {
+    static var showsRemaining: Bool {
         get { store.bool(forKey: "showsWhatsLeft") }
         set { store.set(newValue, forKey: "showsWhatsLeft") }
     }
 
+    /// The part of the day that counts.
     static var hours: Range<Int> {
         get {
             guard let saved = store.array(forKey: "hours") as? [Int], saved.count == 2,

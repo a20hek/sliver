@@ -1,52 +1,8 @@
 import AppKit
 
-/// The one shape in the app: a thin rounded track with a rounded fill.
-/// Until it's over there's always a gap at the end, so 98% never looks like 100%.
-func drawBar(in track: NSRect, filled fraction: Double, track trackColor: NSColor, fill: NSColor) {
-    let radius = track.height / 2
-    trackColor.setFill()
-    NSBezierPath(roundedRect: track, xRadius: radius, yRadius: radius).fill()
-    guard fraction > 0 else { return }
-    var filled = track
-    let widest = fraction < 1 ? track.width - 2 : track.width
-    filled.size.width = min(max(track.height, track.width * fraction), widest)
-    fill.setFill()
-    NSBezierPath(roundedRect: filled, xRadius: radius, yRadius: radius).fill()
-}
-
-/// What sits in the menu bar. A template image, so macOS colours it to match the bar behind it.
-/// The digits share the clock's line, 13 pt and centred by height, with the bar in the empty space
-/// underneath. Above a bar they rise by one point, which gives the two some air.
-enum Glyph {
-    static let barWidth: CGFloat = 29
-
-    static func image(_ look: Look, text: String, fraction: Double) -> NSImage {
-        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
-        let label = NSAttributedString(string: look == .bar ? "" : text,
-                                       attributes: [.font: font, .foregroundColor: NSColor.black])
-        let textWidth = ceil(label.size().width)
-        let width = look == .number ? textWidth : max(textWidth, barWidth)
-        // As tall as the space macOS gives a menu bar item.
-        let image = NSImage(size: NSSize(width: width, height: 22), flipped: false) { bounds in
-            if look != .number {
-                let height: CGFloat = look == .bar ? 4 : 3
-                drawBar(in: NSRect(x: (width - barWidth) / 2, y: look == .bar ? bounds.midY - height / 2 : 0.5,
-                                   width: barWidth, height: height),
-                        filled: fraction, track: NSColor.black.withAlphaComponent(0.28), fill: .black)
-            }
-            // Placed by its digits, not its line box, which leaves room for tails digits don't have.
-            let baseline = bounds.midY - font.capHeight / 2 + (look == .both ? 1 : 0)
-            label.draw(at: NSPoint(x: (width - textWidth) / 2, y: baseline + font.descender))
-            return true
-        }
-        image.isTemplate = true
-        return image
-    }
-}
-
 /// One line of the menu: name, bar, what's left. Pointing at it swaps what's left for the percent,
 /// and gives a number goal a + that counts up without closing the menu.
-final class RowView: NSView {
+final class MeterRowView: NSView {
     private static let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
     private static let inset: CGFloat = 16 // Lines the names up with macOS's own menu items.
     private static let plusSize: CGFloat = 18
@@ -75,7 +31,7 @@ final class RowView: NSView {
     private var canAdd: Bool { onAdd != nil && meter.fraction(at: now) < 1 }
 
     private var remaining: String {
-        let left = meter.left(at: now, .current)
+        let left = meter.remaining(at: now, in: .current)
         return left == "Done" ? left : "\(left) left"
     }
 
@@ -92,10 +48,10 @@ final class RowView: NSView {
         let content = bounds.insetBy(dx: Self.inset, dy: 0)
         let nameWidth: CGFloat = 102, valueWidth: CGFloat = 66, gap: CGFloat = 8
         text(meter.name, .labelColor, .left, x: content.minX, width: nameWidth)
-        drawBar(in: NSRect(x: content.minX + nameWidth + gap, y: bounds.midY - 2,
-                           width: content.width - nameWidth - valueWidth - gap * 2, height: 4),
-                filled: meter.fraction(at: now), track: .quaternaryLabelColor,
-                fill: pinned ? .controlAccentColor : .secondaryLabelColor)
+        ProgressBar.draw(in: NSRect(x: content.minX + nameWidth + gap, y: bounds.midY - 2,
+                                    width: content.width - nameWidth - valueWidth - gap * 2, height: 4),
+                         filled: meter.fraction(at: now), track: .quaternaryLabelColor,
+                         fill: pinned ? .controlAccentColor : .secondaryLabelColor)
 
         let plus = pointedAt && canAdd
         text(pointedAt ? "\(meter.percent(at: now))%" : remaining, .secondaryLabelColor, .right,

@@ -1,0 +1,78 @@
+import AppKit
+
+/// Keeps the menu bar item up to date, and opens the menu and the goal window under it.
+final class StatusItemController: NSObject {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var menu: StatusMenu?
+    private var timer: DispatchSourceTimer?
+
+    override init() {
+        super.init()
+        let menu = StatusMenu(onChange: { [unowned self] in refresh() }, onEdit: { [unowned self] in edit($0) })
+        item.menu = menu.menu
+        self.menu = menu
+        for name in [Notification.Name.NSSystemClockDidChange, .NSSystemTimeZoneDidChange,
+                     NSLocale.currentLocaleDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+        }
+        refresh()
+    }
+
+    // MARK: Menu bar
+
+    /// Draws the menu bar item, then sleeps until the moment it would look different.
+    @objc private func refresh() {
+        let now = Date(), calendar = Calendar.current
+        let meter = pinnedMeter(at: now, in: calendar)
+        let text = Settings.showsRemaining ? meter.remaining(at: now, in: calendar) : "\(meter.percent(at: now))%"
+        item.button?.image = StatusItemImage.make(Settings.style, text: text, fraction: meter.fraction(at: now))
+        item.button?.setAccessibilityLabel("\(meter.name), \(text)")
+
+        let next = meter.nextChange(after: now, pixels: Int(StatusItemImage.barWidth) * 2, in: calendar)
+        let wait = min(max(next.timeIntervalSince(now), 0) + 0.5, 86_400)
+        timer?.cancel()
+        timer = DispatchSource.makeTimerSource(queue: .main)
+        timer?.schedule(wallDeadline: .now() + wait, leeway: .milliseconds(Int(min(wait * 100, 30_000))))
+        timer?.setEventHandler { [unowned self] in refresh() }
+        timer?.resume()
+    }
+
+    private func pinnedMeter(at now: Date, in calendar: Calendar) -> Meter {
+        let id = Settings.pinned, unit = TimeSpan.Unit(rawValue: id)
+        if unit == nil, let goal = Settings.goals.first(where: { $0.id == id }) { return goal }
+        return TimeSpan.current(unit ?? .year, at: now, hours: Settings.hours, in: calendar)
+    }
+
+    // MARK: Goals
+
+    private func edit(_ goal: Goal?) {
+        guard NSApp.modalWindow == nil else { return }
+        if NSApp.mainMenu == nil { NSApp.mainMenu = Self.editMenu() }
+        switch GoalEditor(goal).run() {
+        case .cancel: return
+        case let .save(saved):
+            if let index = Settings.goals.firstIndex(where: { $0.id == saved.id }) {
+                Settings.goals[index] = saved
+            } else {
+                Settings.goals.append(saved)
+            }
+        case .delete:
+            Settings.goals.removeAll { $0.id == goal?.id }
+            if Settings.pinned == goal?.id { Settings.pinned = TimeSpan.Unit.year.rawValue }
+        }
+        refresh()
+    }
+
+    /// Never seen, but without it ⌘V and friends do nothing in the goal window.
+    private static func editMenu() -> NSMenu {
+        let edit = NSMenu()
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll), keyEquivalent: "a")
+        let main = NSMenu()
+        main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = edit
+        return main
+    }
+}

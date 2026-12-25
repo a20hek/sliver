@@ -1,4 +1,4 @@
-// Draws Sliver.icns: swift tools/icon.swift, from the project folder.
+// Draws Resources/AppIcon.icns: swift Scripts/make-icon.swift, from the project folder.
 import AppKit
 
 let set = URL(fileURLWithPath: ".build/Sliver.iconset")
@@ -23,5 +23,5 @@ for size in [16, 32, 128, 256, 512] {
     }
 }
 let make = try Process.run(URL(fileURLWithPath: "/usr/bin/iconutil"),
-                           arguments: ["-c", "icns", set.path, "-o", "Sliver.icns"])
+                           arguments: ["-c", "icns", set.path, "-o", "Resources/AppIcon.icns"])
 make.waitUntilExit()

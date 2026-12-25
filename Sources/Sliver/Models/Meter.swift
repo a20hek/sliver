@@ -6,9 +6,9 @@ protocol Meter {
     var name: String { get }
     func fraction(at now: Date) -> Double
     /// How much is still to go: "6d", "13", or "Done".
-    func left(at now: Date, _ calendar: Calendar) -> String
+    func remaining(at now: Date, in calendar: Calendar) -> String
     /// The next moment anything drawn for this looks different. Nothing needs to run before it.
-    func nextChange(after now: Date, pixels: Int, _ calendar: Calendar) -> Date
+    func nextChange(after now: Date, pixels: Int, in calendar: Calendar) -> Date
 }
 
 extension Meter {
