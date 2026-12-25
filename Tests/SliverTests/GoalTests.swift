@@ -25,7 +25,16 @@ struct GoalTests {
 
     @Test func survivesSaving() throws {
         for goal in [Self.race, Goal(id: "g", name: "Books", aim: .number(done: 7, of: 20))] {
-            #expect(try JSONDecoder().decode(Goal.self, from: JSONEncoder().encode(goal)) == goal)
+            let data = try PropertyListSerialization.data(fromPropertyList: goal.saved, format: .binary, options: 0)
+            let saved = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            #expect(Goal(saved: saved ?? [:]) == goal)
         }
+        #expect(Goal(saved: ["id": "g", "name": "Books"]) == nil)
+    }
+
+    @Test(arguments: [("20", 20), ("$10,000", 10_000), ("1,50,000", 150_000), ("12.5 km", 12.5), ("", nil), ("km", nil)]
+        as [(String, Double?)])
+    func readsWhatYouType(text: String, value: Double?) {
+        #expect(NumberText.value(text) == value)
     }
 }

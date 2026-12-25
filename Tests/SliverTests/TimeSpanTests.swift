@@ -19,6 +19,15 @@ struct TimeSpanTests {
         #expect(span(.week, at: christmas, in: sundays).remaining(at: christmas, in: sundays) == "1d")
     }
 
+    /// The names are written out in the app, so check them against the system's.
+    @Test func namesMatchTheSystem() {
+        for days in stride(from: 0, to: 366, by: 5) {
+            let date = india.date(byAdding: .day, value: days, to: christmas)!
+            #expect(india.weekdayName(of: date) == india.standaloneWeekdaySymbols[india.component(.weekday, from: date) - 1])
+            #expect(india.monthName(of: date) == india.standaloneMonthSymbols[india.component(.month, from: date) - 1])
+        }
+    }
+
     @Test func neverFullBeforeItsOver() {
         let eve = moment("2026-12-31 23:59:59"), newYear = moment("2027-01-01 00:00:00")
         #expect(span(.year, at: eve).percent(at: eve) == 99)

@@ -38,7 +38,7 @@ enum Settings {
     }
 
     static var goals: [Goal] {
-        get { store.data(forKey: "goals").flatMap { try? JSONDecoder().decode([Goal].self, from: $0) } ?? [] }
-        set { store.set(try? JSONEncoder().encode(newValue), forKey: "goals") }
+        get { (store.array(forKey: "goals") as? [[String: Any]] ?? []).compactMap(Goal.init(saved:)) }
+        set { store.set(newValue.map(\.saved), forKey: "goals") }
     }
 }

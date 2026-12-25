@@ -53,18 +53,11 @@ extension TimeSpan {
 
     /// The day, week, month or year around `now`. `hours` is the part of the day that counts.
     static func current(_ unit: Unit, at now: Date, hours: Range<Int>, in calendar: Calendar) -> TimeSpan {
-        func text(_ pattern: String) -> String {
-            let format = DateFormatter()
-            format.calendar = calendar
-            format.timeZone = calendar.timeZone
-            format.dateFormat = pattern
-            return format.string(from: now)
-        }
         let name: String, component: Calendar.Component
         switch unit {
-        case .day: (name, component) = (text("EEEE"), .day)
+        case .day: (name, component) = (calendar.weekdayName(of: now), .day)
         case .week: (name, component) = ("Week \(calendar.component(.weekOfYear, from: now))", .weekOfYear)
-        case .month: (name, component) = (text("LLLL"), .month)
+        case .month: (name, component) = (calendar.monthName(of: now), .month)
         case .year: (name, component) = ("\(calendar.component(.year, from: now))", .year)
         }
         let whole = calendar.dateInterval(of: component, for: now)!

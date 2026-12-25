@@ -19,15 +19,12 @@ final class GoalEditor: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     private let target = NSTextField()
     private let number = NSStackView()
     private let date = NSDatePicker()
-    private let format = NumberFormatter()
 
     init(_ goal: Goal?) {
         self.goal = goal
         super.init()
         let calendar = Calendar.current
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date()))!
-        format.numberStyle = .decimal
-        format.maximumFractionDigits = 2
 
         name.placeholderString = "Name"
         name.stringValue = goal?.name ?? ""
@@ -39,8 +36,8 @@ final class GoalEditor: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         kind.selectedSegment = 0
         switch goal?.aim {
         case let .number(so, far)?:
-            done.stringValue = format.string(from: so as NSNumber)!
-            target.stringValue = format.string(from: far as NSNumber)!
+            done.stringValue = NumberText.full(so)
+            target.stringValue = NumberText.full(far)
         case let .date(_, to)?:
             kind.selectedSegment = 1
             date.minDate = min(tomorrow, to)
@@ -134,7 +131,8 @@ final class GoalEditor: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     }
 
     private var enteredNumber: Goal.Aim? {
-        guard let far = value(target), far > 0, let so = done.stringValue.isEmpty ? 0 : value(done) else { return nil }
+        guard let far = NumberText.value(target.stringValue), far > 0,
+              let so = done.stringValue.isEmpty ? 0 : NumberText.value(done.stringValue) else { return nil }
         return .number(done: so, of: far)
     }
 
@@ -143,10 +141,5 @@ final class GoalEditor: NSObject, NSTextFieldDelegate, NSWindowDelegate {
         var from = Date()
         if case let .date(began, _)? = goal?.aim { from = began }
         return from < to ? .date(from: from, to: to) : nil
-    }
-
-    /// Reads "10,000", "$500" and "12.5 km" as numbers.
-    private func value(_ field: NSTextField) -> Double? {
-        format.number(from: field.stringValue.filter { $0.isNumber || String($0) == format.decimalSeparator })?.doubleValue
     }
 }
