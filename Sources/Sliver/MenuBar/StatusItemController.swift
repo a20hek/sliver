@@ -58,7 +58,9 @@ final class StatusItemController: NSObject {
         let wait = min(max(next.timeIntervalSince(now), 0) + 0.5, 86_400)
         timer?.cancel()
         timer = DispatchSource.makeTimerSource(queue: .main)
-        timer?.schedule(wallDeadline: .now() + wait, leeway: .milliseconds(Int(min(wait * 100, 30_000))))
+        // macOS may run it up to a tenth of the wait late, to wake once for several things. No more
+        // than half a second, so with the half second above, every change shows within a second.
+        timer?.schedule(wallDeadline: .now() + wait, leeway: .milliseconds(Int(min(wait * 100, 500))))
         timer?.setEventHandler { [unowned self] in refresh() }
         timer?.resume()
     }
