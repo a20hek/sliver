@@ -1,13 +1,18 @@
 import AppKit
 
 /// The one window in the app: name a goal, then give it a number or a date.
-final class GoalEditor: NSObject, NSTextFieldDelegate {
+///
+/// Like Spotlight, it takes the keyboard without making Sliver the active app, so macOS can't
+/// refuse to bring it forward, and closing it puts you straight back where you were typing.
+final class GoalEditor: NSObject, NSTextFieldDelegate, NSWindowDelegate {
     enum Outcome {
         case save(Goal), delete, cancel
     }
 
     private let goal: Goal?
-    private let alert = NSAlert()
+    private let panel = NSPanel(contentRect: .zero, styleMask: [.titled, .closable, .nonactivatingPanel],
+                                backing: .buffered, defer: true)
+    private let confirm = NSButton(title: "Add", target: nil, action: #selector(save))
     private let name = NSTextField()
     private let kind = NSSegmentedControl(labels: ["Number", "Date"], trackingMode: .selectOne, target: nil, action: nil)
     private let done = NSTextField()
@@ -43,47 +48,82 @@ final class GoalEditor: NSObject, NSTextFieldDelegate {
         case nil: break
         }
 
-        let width: CGFloat = 230
         for field in [name, done, target] { field.delegate = self }
         kind.segmentDistribution = .fillEqually
         kind.target = self
         kind.action = #selector(update)
-        number.setViews([NSTextField(labelWithString: "Done"), done, NSTextField(labelWithString: "of"), target],
-                        in: .leading)
+        for view in [NSTextField(labelWithString: "Done"), done, NSTextField(labelWithString: "of"), target] {
+            number.addArrangedSubview(view)
+        }
         done.widthAnchor.constraint(equalTo: target.widthAnchor).isActive = true
 
-        name.frame = NSRect(x: 0, y: 72, width: width, height: 24)
-        kind.frame = NSRect(x: 0, y: 36, width: width, height: 24)
-        number.frame = NSRect(x: 0, y: 0, width: width, height: 24)
-        date.frame = number.frame
-        let fields = NSView(frame: NSRect(x: 0, y: 0, width: width, height: 96))
-        fields.subviews = [name, kind, number, date]
-
-        alert.messageText = goal == nil ? "New Goal" : "Edit Goal"
-        alert.accessoryView = fields
-        alert.addButton(withTitle: goal == nil ? "Add" : "Save")
-        alert.addButton(withTitle: "Cancel")
-        if goal != nil { alert.addButton(withTitle: "Delete").hasDestructiveAction = true }
-        if case .number? = goal?.aim { alert.window.initialFirstResponder = done } else {
-            alert.window.initialFirstResponder = name
+        confirm.target = self
+        confirm.keyEquivalent = "\r"
+        let cancel = NSButton(title: "Cancel", target: self, action: #selector(stop))
+        cancel.keyEquivalent = "\u{1b}"
+        let buttons = NSStackView()
+        if goal != nil {
+            confirm.title = "Save"
+            let delete = NSButton(title: "Delete", target: self, action: #selector(remove))
+            delete.hasDestructiveAction = true
+            buttons.addView(delete, in: .leading)
         }
+        buttons.addView(cancel, in: .trailing)
+        buttons.addView(confirm, in: .trailing)
+
+        let form = NSStackView(views: [name, kind, number, date, buttons])
+        form.orientation = .vertical
+        form.spacing = 12
+        form.setCustomSpacing(20, after: number)
+        form.setCustomSpacing(20, after: date)
+        form.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 20, right: 20)
+        form.alignment = .leading
+        for view in form.arrangedSubviews {
+            // The date's stepper hangs 7 points outside its own frame.
+            view.widthAnchor.constraint(equalToConstant: view === date ? 253 : 260).isActive = true
+        }
+        for view in [number, date] { view.heightAnchor.constraint(equalToConstant: 26).isActive = true }
+
+        panel.title = goal == nil ? "New Goal" : "Edit Goal"
+        panel.contentView = form
+        panel.delegate = self
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        if case .number? = goal?.aim { panel.initialFirstResponder = done } else { panel.initialFirstResponder = name }
         update()
     }
 
     func run() -> Outcome {
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: return entered.map(Outcome.save) ?? .cancel
-        case .alertThirdButtonReturn: return .delete
-        default: return .cancel
-        }
+        panel.setContentSize(panel.contentView!.fittingSize)
+        panel.center()
+        NSApp.runModal(for: panel)
+        panel.orderOut(nil)
+        return outcome
     }
+
+    private var outcome = Outcome.cancel
+
+    @objc private func save() {
+        guard let entered else { return }
+        outcome = .save(entered)
+        stop()
+    }
+
+    @objc private func remove() {
+        outcome = .delete
+        stop()
+    }
+
+    @objc private func stop() { NSApp.stopModal() }
+
+    func windowWillClose(_ notification: Notification) { stop() }
 
     func controlTextDidChange(_ notification: Notification) { update() }
 
     @objc private func update() {
         number.isHidden = kind.selectedSegment == 1
         date.isHidden = !number.isHidden
-        alert.buttons[0].isEnabled = entered != nil
+        confirm.isEnabled = entered != nil
     }
 
     /// The goal as typed, or nil while something's missing.

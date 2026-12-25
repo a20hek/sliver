@@ -200,12 +200,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func edit(_ goal: Goal?) {
-        NSApp.activate()
         guard NSApp.modalWindow == nil else { return }
         if NSApp.mainMenu == nil { NSApp.mainMenu = Self.editMenu() }
-        let outcome = GoalEditor(goal).run()
-        NSApp.hide(nil) // Hands the keyboard back to the app you were in.
-        switch outcome {
+        switch GoalEditor(goal).run() {
         case .cancel: return
         case let .save(saved):
             if let index = Settings.goals.firstIndex(where: { $0.id == saved.id }) {
