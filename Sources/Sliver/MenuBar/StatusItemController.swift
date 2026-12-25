@@ -37,7 +37,7 @@ final class StatusItemController: NSObject {
 
     // MARK: Menu bar
 
-    /// Draws the menu bar item, then sleeps until the moment it would look different.
+    /// Draws the menu bar item, then sleeps until the moment it would look or read different.
     @objc private func refresh() {
         let now = Date(), calendar = Calendar.current
         let meter = pinnedMeter(at: now, in: calendar), style = Settings.style, remaining = Settings.showsRemaining
@@ -54,7 +54,7 @@ final class StatusItemController: NSObject {
             spoken = label
         }
 
-        let next = meter.nextChange(after: now, pixels: Int(StatusItemImage.barWidth) * 2, in: calendar)
+        let next = meter.nextChange(after: now, remaining: remaining, steps: StatusItemImage.steps(style), in: calendar)
         let wait = min(max(next.timeIntervalSince(now), 0) + 0.5, 86_400)
         timer?.cancel()
         timer = DispatchSource.makeTimerSource(queue: .main)

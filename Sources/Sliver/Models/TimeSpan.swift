@@ -24,17 +24,20 @@ struct TimeSpan: Meter {
         }
     }
 
-    func nextChange(after now: Date, pixels: Int, in calendar: Calendar) -> Date {
+    func nextChange(after now: Date, remaining: Bool, steps: [Double], in calendar: Calendar) -> Date {
         if now < start { return start }
         guard now < end else { return resets }
-        let length = end.timeIntervalSince(start)
-        let (count, unit) = largestUnit(at: now, in: calendar)
+        let length = end.timeIntervalSince(start), fraction = fraction(at: now)
         var next = end
         func consider(_ moment: Date) { if moment >= now, moment < next { next = moment } }
-        consider(calendar.date(byAdding: unit, value: -count, to: end) ?? end)
-        for steps in [100, Double(pixels)] {
-            consider(start.addingTimeInterval(((fraction(at: now) * steps).rounded(.down) + 1) / steps * length))
+        if remaining {
+            // The last "1m" lasts until it's over.
+            let (count, unit) = largestUnit(at: now, in: calendar)
+            if unit != .minute || count > 1 { consider(calendar.date(byAdding: unit, value: -count, to: end) ?? end) }
+        } else {
+            consider(start.addingTimeInterval(((fraction * 100).rounded(.down) + 1) / 100 * length))
         }
+        if let step = steps.first(where: { $0 > fraction }) { consider(start.addingTimeInterval(step * length)) }
         return next
     }
 

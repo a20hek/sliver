@@ -28,10 +28,10 @@ extension Goal: Meter {
         }
     }
 
-    func nextChange(after now: Date, pixels: Int, in calendar: Calendar) -> Date {
+    func nextChange(after now: Date, remaining: Bool, steps: [Double], in calendar: Calendar) -> Date {
         switch aim {
         case .number: return .distantFuture
-        case let .date(from, to): return span(from, to).nextChange(after: now, pixels: pixels, in: calendar)
+        case let .date(from, to): return span(from, to).nextChange(after: now, remaining: remaining, steps: steps, in: calendar)
         }
     }
 

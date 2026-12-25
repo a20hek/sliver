@@ -7,8 +7,9 @@ protocol Meter {
     func fraction(at now: Date) -> Double
     /// How much is still to go: "6d", "13", or "Done".
     func remaining(at now: Date, in calendar: Calendar) -> String
-    /// The next moment anything drawn for this looks different. Nothing needs to run before it.
-    func nextChange(after now: Date, pixels: Int, in calendar: Calendar) -> Date
+    /// The next moment its text, which is the time left if `remaining` or else the percent, or a bar
+    /// that grows at the fractions in `steps`, looks different. Nothing needs to run before it.
+    func nextChange(after now: Date, remaining: Bool, steps: [Double], in calendar: Calendar) -> Date
 }
 
 extension Meter {

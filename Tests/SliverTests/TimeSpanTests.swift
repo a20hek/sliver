@@ -47,7 +47,7 @@ struct TimeSpanTests {
 
     @Test func afterHoursItWakesAtMidnight() {
         let evening = moment("2026-12-25 20:00:00")
-        #expect(span(.day, at: evening, hours: 9..<18).nextChange(after: evening, pixels: 58, in: india)
+        #expect(span(.day, at: evening, hours: 9..<18).nextChange(after: evening, remaining: false, steps: [], in: india)
             == moment("2026-12-26 00:00:00"))
     }
 
@@ -58,23 +58,34 @@ struct TimeSpanTests {
         #expect(trip.remaining(at: start, in: york) == "5d")
     }
 
-    /// Sleeping until `nextChange` never misses a change, and never wakes more than once for each
-    /// percent, pixel and day, and each hour and minute of the last day.
+    /// Sleeping until `nextChange` never misses a change to the menu bar or what VoiceOver reads,
+    /// and every wake changes one of them.
     @Test(arguments: [(TimeSpan.Unit.day, 0), (.week, 7), (.month, 31), (.year, 365)])
     func sleepsUntilSomethingChanges(unit: TimeSpan.Unit, days: Int) {
-        func looks(_ span: TimeSpan, at now: Date) -> [String] {
-            ["\(span.percent(at: now))", "\(Int(span.fraction(at: now) * 58))", span.remaining(at: now, in: india)]
+        for style in MenuBarStyle.allCases {
+            for remaining in [false, true] {
+                func text(_ span: TimeSpan, at now: Date) -> String {
+                    remaining ? span.remaining(at: now, in: india) : "\(span.percent(at: now))%"
+                }
+                func look(_ span: TimeSpan, at now: Date) -> StatusItemImage.Look {
+                    StatusItemImage.Look(style, text: text(span, at: now), fraction: span.fraction(at: now))
+                }
+                // Half a second in, as when the last one ends.
+                var now = moment("2026-01-01 00:00:00").addingTimeInterval(0.5), wakes = 0
+                let span = span(unit, at: now), steps = StatusItemImage.steps(style)
+                while now < span.end, wakes < 1000 {
+                    let next = span.nextChange(after: now, remaining: remaining, steps: steps, in: india)
+                    let justBefore = next.addingTimeInterval(-0.01), woken = next.addingTimeInterval(0.5)
+                    if justBefore > now {
+                        #expect(look(span, at: justBefore) == look(span, at: now))
+                        #expect(text(span, at: justBefore) == text(span, at: now))
+                    }
+                    #expect(look(span, at: woken) != look(span, at: now) || text(span, at: woken) != text(span, at: now))
+                    now = woken
+                    wakes += 1
+                }
+                #expect(wakes <= (remaining ? days + 24 + 60 : 100) + steps.count + 1)
+            }
         }
-        var now = moment("2026-01-01 00:00:00"), wakes = 0
-        let end = span(unit, at: now).end
-        while now < end, wakes < 1000 {
-            let span = span(unit, at: now)
-            let next = span.nextChange(after: now, pixels: 58, in: india)
-            let justBefore = next.addingTimeInterval(-0.01)
-            if justBefore > now { #expect(looks(span, at: justBefore) == looks(span, at: now)) }
-            now = next.addingTimeInterval(0.5)
-            wakes += 1
-        }
-        #expect(wakes <= 100 + 58 + days + 24 + 60)
     }
 }
