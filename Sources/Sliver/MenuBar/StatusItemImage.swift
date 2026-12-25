@@ -6,6 +6,30 @@ import AppKit
 enum StatusItemImage {
     static let barWidth: CGFloat = 29
 
+    /// Everything `make` draws that can change: the text, and the fill to the 2x pixel.
+    struct Look: Equatable {
+        let style: MenuBarStyle, text: String, fill: Int
+
+        init(_ style: MenuBarStyle, text: String, fraction: Double) {
+            self.style = style
+            self.text = style == .bar ? "" : text
+            fill = style == .number ? 0 : StatusItemImage.fill(style, fraction)
+        }
+    }
+
+    /// The fractions where the fill grows by a 2x pixel. It only moves between its shortest, for a
+    /// sliver, and its longest, just short of full.
+    static func steps(_ style: MenuBarStyle) -> [Double] {
+        guard style != .number else { return [] }
+        return (fill(style, .leastNonzeroMagnitude) + 1...fill(style, 1.nextDown)).map { Double($0) / (barWidth * 2) }
+    }
+
+    private static func fill(_ style: MenuBarStyle, _ fraction: Double) -> Int {
+        Int(ProgressBar.width(filled: fraction, of: NSSize(width: barWidth, height: barHeight(style))) * 2)
+    }
+
+    private static func barHeight(_ style: MenuBarStyle) -> CGFloat { style == .bar ? 4 : 3 }
+
     static func make(_ style: MenuBarStyle, text: String, fraction: Double) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
         let label = NSAttributedString(string: style == .bar ? "" : text,
@@ -15,7 +39,7 @@ enum StatusItemImage {
         // As tall as the space macOS gives a menu bar item.
         let image = NSImage(size: NSSize(width: width, height: 22), flipped: false) { bounds in
             if style != .number {
-                let height: CGFloat = style == .bar ? 4 : 3
+                let height = barHeight(style)
                 ProgressBar.draw(in: NSRect(x: (width - barWidth) / 2,
                                             y: style == .bar ? bounds.midY - height / 2 : 0.5,
                                             width: barWidth, height: height),
