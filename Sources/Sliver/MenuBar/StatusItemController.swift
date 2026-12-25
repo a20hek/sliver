@@ -6,6 +6,7 @@ final class StatusItemController: NSObject {
     private var menu: StatusMenu?
     private var timer: DispatchSourceTimer?
     private var editor: GoalEditor?
+    private var shown: StatusItemImage.Look?, spoken = ""
 
     override init() {
         super.init()
@@ -39,10 +40,19 @@ final class StatusItemController: NSObject {
     /// Draws the menu bar item, then sleeps until the moment it would look different.
     @objc private func refresh() {
         let now = Date(), calendar = Calendar.current
-        let meter = pinnedMeter(at: now, in: calendar)
-        let text = Settings.showsRemaining ? meter.remaining(at: now, in: calendar) : "\(meter.percent(at: now))%"
-        item.button?.image = StatusItemImage.make(Settings.style, text: text, fraction: meter.fraction(at: now))
-        item.button?.setAccessibilityLabel("\(meter.name), \(text)")
+        let meter = pinnedMeter(at: now, in: calendar), style = Settings.style, remaining = Settings.showsRemaining
+        let text = remaining ? meter.remaining(at: now, in: calendar) : "\(meter.percent(at: now))%"
+        let fraction = meter.fraction(at: now), look = StatusItemImage.Look(style, text: text, fraction: fraction)
+        // Setting an image costs macOS about a hundred times the rest of a wake, so only a different one.
+        if look != shown {
+            item.button?.image = StatusItemImage.make(style, text: text, fraction: fraction)
+            shown = look
+        }
+        let label = "\(meter.name), \(text)"
+        if label != spoken {
+            item.button?.setAccessibilityLabel(label)
+            spoken = label
+        }
 
         let next = meter.nextChange(after: now, pixels: Int(StatusItemImage.barWidth) * 2, in: calendar)
         let wait = min(max(next.timeIntervalSince(now), 0) + 0.5, 86_400)
