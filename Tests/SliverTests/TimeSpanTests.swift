@@ -17,6 +17,8 @@ struct TimeSpanTests {
     @Test func weekFollowsTheFirstWeekday() {
         let sundays = calendar("Asia/Kolkata", firstWeekday: 1)
         #expect(span(.week, at: christmas, in: sundays).remaining(at: christmas, in: sundays) == "1d")
+        #expect(india.weekdayInitials == ["M", "T", "W", "T", "F", "S", "S"])
+        #expect(sundays.weekdayInitials == ["S", "M", "T", "W", "T", "F", "S"])
     }
 
     /// The names are written out in the app, so check them against the system's.

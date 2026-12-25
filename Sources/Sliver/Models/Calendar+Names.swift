@@ -14,4 +14,9 @@ extension Calendar {
     func monthName(of date: Date) -> String {
         (identifier == .gregorian ? Self.months : standaloneMonthSymbols)[component(.month, from: date) - 1]
     }
+
+    /// One letter for each day, starting from the Mac's first day of the week.
+    var weekdayInitials: [String] {
+        (0..<7).map { String(Self.weekdays[($0 + firstWeekday - 1) % 7].prefix(1)) }
+    }
 }

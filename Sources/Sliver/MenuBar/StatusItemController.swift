@@ -5,6 +5,7 @@ final class StatusItemController: NSObject {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var menu: StatusMenu?
     private var timer: DispatchSourceTimer?
+    private var editor: GoalEditor?
 
     override init() {
         super.init()
@@ -46,9 +47,17 @@ final class StatusItemController: NSObject {
     // MARK: Goals
 
     private func edit(_ goal: Goal?) {
-        guard NSApp.modalWindow == nil else { return }
+        if let editor { return editor.focus() }
         if NSApp.mainMenu == nil { NSApp.mainMenu = Self.editMenu() }
-        switch GoalEditor(goal).run() {
+        editor = GoalEditor(goal) { [unowned self] in finish(goal, $0) }
+        editor?.show(at: cornerUnderItem(width: GoalEditor.width))
+        item.button?.highlight(true)
+    }
+
+    private func finish(_ goal: Goal?, _ outcome: GoalEditor.Outcome) {
+        editor = nil
+        item.button?.highlight(false)
+        switch outcome {
         case .cancel: return
         case let .save(saved):
             if let index = Settings.goals.firstIndex(where: { $0.id == saved.id }) {
@@ -61,6 +70,15 @@ final class StatusItemController: NSObject {
             if Settings.pinned == goal?.id { Settings.pinned = TimeSpan.Unit.year.rawValue }
         }
         refresh()
+    }
+
+    /// Where the menu's top left corner was, kept on the screen you clicked on.
+    private func cornerUnderItem(width: CGFloat) -> NSPoint {
+        let home = item.button?.window?.screen ?? NSScreen.screens[0]
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? home
+        let fromRight = home.frame.maxX - (item.button?.window?.frame.minX ?? home.frame.maxX)
+        return NSPoint(x: min(screen.frame.maxX - fromRight, screen.visibleFrame.maxX - width - 8),
+                       y: screen.visibleFrame.maxY - 6)
     }
 
     /// Never seen, but without it ⌘V and friends do nothing in the goal window.
